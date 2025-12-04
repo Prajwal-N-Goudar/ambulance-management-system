@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pushpak Rescue — Advanced Map (Realtime Demo)</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root{
+    --bg:#07102a; --card:#0b2036; --muted:#9aa7c7; --accent:#00f0ff; --glass: rgba(255,255,255,0.02);
+    --light-bg:#f6fbff; --light-card:#ffffff; --light-accent:#0077ff;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial;color:#e6f7ff;background:linear-gradient(180deg,#020417 0%, #07102a 70%);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1100px;margin:18px auto;padding:16px;width:95%}
+  .top{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .brand{display:flex;gap:12px;align-items:center}
+  .brand h1{margin:0;font-size:18px;color:var(--accent)}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{cursor:pointer;border:0;padding:8px 12px;border-radius:10px;background:linear-gradient(90deg,var(--accent),#8b5cf6);color:#021;font-weight:700;box-shadow:0 8px 30px rgba(139,92,246,0.06)}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.04);box-shadow:none}
+  .muted{color:var(--muted);font-size:13px}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.02);box-shadow:0 12px 30px rgba(2,6,23,0.6)}
+  .layout{display:grid;grid-template-columns:1fr 360px;gap:14px}
+  #map{height:74vh;border-radius:12px;border:1px solid rgba(255,255,255,0.04);overflow:hidden}
+  .panel{display:flex;flex-direction:column;gap:10px}
+  input,select{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+  .hospital-list{max-height:220px;overflow:auto;border-radius:10px;padding:6px;background:rgba(255,255,255,0.01)}
+  .hospital-item{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.02);margin-bottom:8px;cursor:pointer}
+  .small{font-size:13px}
+  .info{padding:10px;border-radius:10px;background:rgba(255,255,255,0.01);border:1px solid rgba(255,255,255,0.02)}
+  .status-row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .big{font-weight:700;font-size:15px}
+  .sos {background:linear-gradient(90deg,#e63946,#ff6b6b); color:white}
+  .return{background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.03);box-shadow:none}
+  .toggle{background:transparent;color:var(--muted);padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+  @media(max-width:980px){ .layout{grid-template-columns:1fr} #map{height:60vh} .controls{flex-wrap:wrap} }
+  /* Light theme overrides */
+  .light { background:linear-gradient(180deg,#eaf4ff 0%, #ffffff 70%); color:#05304a }
+  .light .card { background:linear-gradient(180deg,#fff,#f4f9ff); border:1px solid rgba(0,102,255,0.04); color: #05304a }
+  .light button { background:linear-gradient(90deg,#0077ff,#005fcc); color:white; box-shadow:none }
+  .light .ghost { color:#0077ff; border:1px solid rgba(0,102,255,0.08) }
+  .light input, .light select { border:1px solid rgba(0,0,0,0.06); color:#05304a }
+  .light .muted { color:#4b6b82 }
+  /* small animations */
+  .pulse { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%{transform:scale(1)}50%{transform:scale(1.03)}100%{transform:scale(1)} }
+  .fade-in { animation: fadeIn .42s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px) } to { opacity:1; transform:none } }
+</style>
+</head>
+<body class="">
+
+<div class="wrap">
+  <div class="top">
+    <div class="brand">
+      <svg width="42" height="42" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M3 11h13v7H3z" fill="#00f0ff"/>
+        <path d="M20 7h-8l-2 4h10z" fill="#8b5cf6"/>
+      </svg>
+      <div>
+        <h1>Pushpak Rescue — Map Demo</h1>
+        <div class="muted small">Realtime ambulance movement • nearest-hospital routing • voice & SOS</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="return ghost" onclick="history.back()">⬅ Return</button>
+      <button id="voiceBtn" class="ghost">🔊 Voice</button>
+      <button id="toggleTheme" class="toggle ghost">Toggle Theme</button>
+      <button id="sosBtn" class="sos">🚨 SOS</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div id="map" class="card"></div>
+
+    <aside class="panel">
+      <div class="card fade-in">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Live Status</strong><div class="small muted">Updates as ambulance moves</div></div>
+        </div>
+
+        <div style="margin-top:8px" class="info">
+          <div class="status-row"><div class="small muted">Assigned Ambulance</div><div id="ambId" class="big">—</div></div>
+          <div class="status-row" style="margin-top:8px"><div class="small muted">Distance to user</div><div id="distToUser" class="big">—</div></div>
+          <div class="status-row" style="margin-top:8px"><div class="small muted">ETA to user</div><div id="etaUser" class="big">—</div></div>
+        </div>
+      </div>
+
+      <div class="card fade-in">
+        <div style="display:flex;gap:8px">
+          <input id="geoQuery" placeholder="Search hospitals (optional)" onkeydown="if(event.key==='Enter') searchHospitals()" />
+          <button onclick="searchHospitals()" class="ghost">Search</button>
+        </div>
+        <div id="hospitalList" class="hospital-list" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card fade-in">
+        <div style="display:flex;gap:8px">
+          <button onclick="centerToAmb()" class="ghost">Center Ambulance</button>
+          <button onclick="centerToUser()" class="ghost">Center You</button>
+        </div>
+        <div style="margin-top:10px" class="small muted">Route: user → ambulance → nearest hospital (auto)</div>
+      </div>
+
+      <div class="card fade-in" style="display:flex;flex-direction:column;gap:8px">
+        <div class="small muted">Route summary</div>
+        <div id="routeSummary" class="muted small">No route yet</div>
+      </div>
+    </aside>
+  </div>
+
+  <div style="height:10px"></div>
+  <div class="small muted">Note: This demo uses simulated ambulance movement and Nominatim for optional geocoding.</div>
+</div>
+
+<!-- Leaflet -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+/* ==============================
+   Globals & default demo data
+   ============================== */
+const DEFAULT_AMBULANCE = { id: 'AMB001', driver: 'Ravi', lat: 20.5937 + 0.8, lng: 78.9629 - 0.7, status: 'Available' };
+let ambulances = load('pr_ambulances', [ DEFAULT_AMBULANCE ]);
+let hospitals = load('pr_hospitals', [
+  { id:'H001', name:'City Hospital', address:'Central', lat: 20.6, lng: 78.95 },
+  { id:'H002', name:'Green Valley Hospital', address:'North', lat: 20.65, lng: 78.99 },
+  { id:'H003', name:'Sunrise Medical', address:'East', lat: 20.58, lng: 79.05 }
+]);
+let activeBooking = load('pr_active', null);
+
+function load(k,f){ try { return JSON.parse(localStorage.getItem(k)) ?? f } catch(e) { return f } }
+function save(k,v){ localStorage.setItem(k, JSON.stringify(v)) }
+
+let map, baseTile, darkTile;
+let ambMarker = null, userMarker = null, hospMarkers = [], routeLine = null;
+let simInterval = null;
+let nearestHospital = null;
+let voiceEnabled = false;
+let speechUtterance = null;
+
+/* ==============================
+   Initialize Map + Tile Layers
+   ============================== */
+function initLeaflet() {
+  // Ensure map container exists
+  map = L.map('map', { zoomControl: true }).setView([20.5937,78.9629], 6);
+
+  // Light tiles (OSM) & Dark tiles (CartoDB Dark Matter)
+  baseTile = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap contributors'
+  });
+
+  darkTile = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', {
+    attribution:'© OpenStreetMap contributors'
+  });
+
+  // start with dark style for visual parity with Pushpak Rescue
+  darkTile.addTo(map);
+  map.invalidateSize();
+}
+
+/* ==============================
+   Theme toggle (light/dark)
+   ============================== */
+document.getElementById('toggleTheme').addEventListener('click', ()=>{
+  if(document.body.classList.contains('light')){
+    document.body.classList.remove('light');
+    // switch back to dark tiles
+    if(map && baseTile) { map.removeLayer(baseTile); darkTile.addTo(map); }
+  } else {
+    document.body.classList.add('light');
+    if(map && darkTile) { map.removeLayer(darkTile); baseTile.addTo(map); }
+  }
+});
+
+/* ==============================
+   Start: initialize map & UI
+   ============================== */
+initLeaflet();
+renderHospitalsList();
+initUserLocation(); // gets user location (if allowed) and centers map
+initAmbulanceOnMap();
+startAmbulanceSimulation();
+updateUI();
+
+/* ==============================
+   Geolocation: user marker & nearest hospital selection
+   ============================== */
+function initUserLocation(){
+  if(!navigator.geolocation){ console.warn('No geolocation'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    placeUserMarker(lat,lng);
+    map.setView([lat,lng], 13, { animate:true });
+    chooseNearestHospitalAndRoute();
+  }, err => {
+    console.warn('User denied geolocation or unavailable:', err);
+    // no user marker — keep demo ambulance and show hospitals
+    chooseNearestHospitalAndRoute();
+  }, { enableHighAccuracy: true, timeout: 8000 });
+}
+
+function placeUserMarker(lat,lng){
+  if(userMarker) map.removeLayer(userMarker);
+  const icon = L.divIcon({html:`<div style="background:rgba(0,240,255,0.9);padding:8px;border-radius:50%;box-shadow:0 6px 18px rgba(0,240,255,0.08);width:18px;height:18px"></div>`, className:''});
+  userMarker = L.marker([lat,lng], {icon}).addTo(map).bindPopup('<strong>Your location</strong>');
+  save('pr_user', { lat,lng,at: Date.now() });
+}
+
+/* ==============================
+   Ambulance: marker + simulation
+   ============================== */
+function initAmbulanceOnMap(){
+  const amb = ambulances[0];
+  // custom animated icon (SVG)
+  const ambIcon = L.divIcon({
+    className: '',
+    html: `<div style="transform:translate(-50%,-50%);"><svg width="46" height="46" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="32" cy="32" r="20" fill="#00f0ff" opacity="0.12"></circle>
+      <rect rx="6" ry="6" x="10" y="16" width="44" height="28" fill="#8b5cf6"></rect>
+      <text x="32" y="36" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">${amb.id}</text>
+    </svg></div>`
+  });
+
+  ambMarker = L.marker([amb.lat, amb.lng], { icon: ambIcon }).addTo(map).bindPopup(`<b>${amb.id}</b><br>Driver: ${amb.driver}`);
+  document.getElementById('ambId').innerText = amb.id;
+}
+
+/* Smooth step movement towards a target coordinate */
+function moveMarkerSmooth(marker, targetLat, targetLng, steps = 30, stepDelay = 60){
+  // linear interpolation between current and target
+  if(!marker) return Promise.resolve();
+  const start = marker.getLatLng();
+  const latStep = (targetLat - start.lat) / steps;
+  const lngStep = (targetLng - start.lng) / steps;
+  return new Promise(res => {
+    let i = 0;
+    const t = setInterval(() => {
+      i++;
+      const newLat = start.lat + latStep * i;
+      const newLng = start.lng + lngStep * i;
+      marker.setLatLng([newLat, newLng]);
+      // rotate map or open popup if you want here
+      if(i >= steps){
+        clearInterval(t);
+        res();
+      }
+    }, stepDelay);
+  });
+}
+
+/* Simulation core: ambulance moves toward a dynamic 'goal' between user and hospital */
+function startAmbulanceSimulation(){
+  if(simInterval) clearInterval(simInterval);
+  simInterval = setInterval(async () => {
+    // get current ambulance position
+    if(!ambMarker) return;
+    const ambPos = ambMarker.getLatLng();
+    // select a moving target: mid-point between user and nearest hospital (or random wander)
+    const user = load('pr_user', null);
+    // if user exists and nearestHospital exists -> we want ambulance to move toward user, then to hospital
+    if(user && nearestHospital){
+      const target = { lat: user.lat + (Math.random()-0.5)*0.0006, lng: user.lng + (Math.random()-0.5)*0.0006 };
+      // move in small smooth steps toward target
+      await moveMarkerSmooth(ambMarker, target.lat, target.lng, 15, 70);
+    } else {
+      // no user known: small wandering near initial pos
+      const target = { lat: ambPos.lat + (Math.random()-0.5)*0.02, lng: ambPos.lng + (Math.random()-0.5)*0.02 };
+      await moveMarkerSmooth(ambMarker, target.lat, target.lng, 20, 70);
+    }
+    // after moving: update route & UI & optionally speak ETA
+    updateRouteAndUI();
+  }, 3500);
+}
+
+/* ==============================
+   Route drawing & computations
+   ============================== */
+function chooseNearestHospitalAndRoute(){
+  // ensure hospitals have coords; if some missing, attempt geocode (not likely for demo)
+  // choose nearest to user (if user exists), otherwise nearest to ambulance
+  const user = load('pr_user', null);
+  let referencePoint = null;
+  if(user) referencePoint = { lat: user.lat, lng: user.lng };
+  else if(ambulances[0]) referencePoint = { lat: ambulances[0].lat, lng: ambulances[0].lng };
+  else referencePoint = { lat: 20.5937, lng: 78.9629 };
+
+  // pick nearest
+  let minD = Infinity; let nearest = null;
+  hospitals.forEach(h => {
+    const d = haversine(referencePoint.lat, referencePoint.lng, h.lat, h.lng);
+    if(d < minD){ minD = d; nearest = h; }
+  });
+  nearestHospital = nearest;
+  drawRoute();
+  renderHospitalsList();
+  updateRouteAndUI();
+}
+
+function drawRoute(){
+  // route path: user -> ambulance -> nearestHospital
+  if(routeLine) map.removeLayer(routeLine);
+  const points = [];
+  const user = load('pr_user', null);
+  if(user) points.push([user.lat, user.lng]);
+  if(ambMarker) points.push([ambMarker.getLatLng().lat, ambMarker.getLatLng().lng]);
+  if(nearestHospital) points.push([nearestHospital.lat, nearestHospital.lng]);
+  if(points.length >= 2){
+    routeLine = L.polyline(points, { color:'#00f0ff', weight:4, opacity:0.85, dashArray: '8 6' }).addTo(map);
+    // fit bounds to show entire route
+    try { map.fitBounds(routeLine.getBounds().pad(0.25), { animate:true, duration:0.7 }); } catch(e) {}
+  }
+}
+
+/* Update UI numbers (distances & ETA) and speak if voice enabled */
+function updateRouteAndUI(){
+  const user = load('pr_user', null);
+  const ambPos = ambMarker ? ambMarker.getLatLng() : null;
+  const hosp = nearestHospital;
+  // distance ambulance -> user
+  let distAU = null, etaAU = null;
+  if(ambPos && user){
+    distAU = haversine(ambPos.lat, ambPos.lng, user.lat, user.lng); // km
+    etaAU = computeETA(distAU); // minutes
+    document.getElementById('distToUser').innerText = (distAU < 1 ? (Math.round(distAU*1000)+' m') : (distAU.toFixed(2)+' km'));
+    document.getElementById('etaUser').innerText = etaAU + ' min';
+  } else {
+    document.getElementById('distToUser').innerText = '—';
+    document.getElementById('etaUser').innerText = '—';
+  }
+
+  // route summary
+  let summary = '';
+  if(user && ambPos && hosp){
+    const distUH = haversine(user.lat, user.lng, hosp.lat, hosp.lng);
+    const distAH = haversine(ambPos.lat, ambPos.lng, hosp.lat, hosp.lng);
+    summary = `Ambulance → you: ${distAU<1 ? Math.round(distAU*1000)+' m' : distAU.toFixed(2)+' km'} (ETA ${etaAU} min). Then to ${hosp.name} (${distAH.toFixed(2)} km).`;
+  } else if(ambPos && hosp){
+    const dist = haversine(ambPos.lat, ambPos.lng, hosp.lat, hosp.lng);
+    summary = `Ambulance to ${hosp.name}: ${dist.toFixed(2)} km.`;
+  } else summary = 'Route will appear once location data is available.';
+  document.getElementById('routeSummary').innerText = summary;
+
+  // speak if enabled - speak only when summary changed meaningfully (we'll speak every time user toggles voice or every N updates)
+  if(voiceEnabled){
+    speakText(summary);
+  }
+}
+
+/* ==============================
+   Distance and ETA helpers
+   ============================== */
+function toRad(x){ return x * Math.PI/180; }
+function haversine(lat1, lon1, lat2, lon2){
+  // returns kilometers
+  const R = 6371; // km
+  const dLat = toRad(lat2-lat1);
+  const dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)*Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+function computeETA(distanceKm){
+  // simple model: average speed 40 km/h in city for ambulance with siren -> 40 km/h = 0.666... km/min
+  const speedKmph = 40;
+  const minutes = Math.max(1, Math.round((distanceKm / speedKmph) * 60));
+  return minutes;
+}
+
+/* ==============================
+   Hospitals list rendering & clicks
+   ============================== */
+function renderHospitalsList(){
+  const el = document.getElementById('hospitalList');
+  el.innerHTML = '';
+  hospitals.forEach((h, idx) => {
+    const div = document.createElement('div'); div.className = 'hospital-item';
+    div.innerHTML = `<strong>${h.name}</strong><div class="small muted">${h.address} — ${h.lat.toFixed(4)}, ${h.lng.toFixed(4)}</div>`;
+    div.onclick = () => {
+      // select this hospital as target and redraw route
+      nearestHospital = h;
+      drawRoute();
+      centerOn([h.lat, h.lng], 15);
+      updateRouteAndUI();
+      // optional speech
+      if(voiceEnabled) speakText(`Routing to ${h.name}.`);
+    };
+    el.appendChild(div);
+
+    // create markers if not existing
+    if(!h.marker){
+      h.marker = L.marker([h.lat, h.lng], { title: h.name }).addTo(map).bindPopup(`<b>${h.name}</b><div class="small muted">${h.address}</div>`);
+    } else {
+      // update existing marker location if changed
+      h.marker.setLatLng([h.lat, h.lng]);
+    }
+  });
+}
+
+/* Search hospitals via Nominatim (updates hospitals array with results) */
+async function searchHospitals(){
+  const q = document.getElementById('geoQuery').value.trim();
+  if(!q){ alert('Enter search text'); return; }
+  const listEl = document.getElementById('hospitalList');
+  listEl.innerHTML = '<div class="small muted">Searching...</div>';
+  try {
+    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=6&q=' + encodeURIComponent(q);
+    const res = await fetch(url, { headers: {'Accept':'application/json'} });
+    const arr = await res.json();
+    if(!arr || arr.length===0){ listEl.innerHTML = '<div class="small muted">No results</div>'; return; }
+    // replace hospitals list with results (demo behaviour)
+    hospitals = arr.map((it, i) => ({ id:'H'+(100+i), name: it.display_name.split(',')[0], address: it.display_name, lat: parseFloat(it.lat), lng: parseFloat(it.lon) }));
+    save('pr_hospitals', hospitals);
+    // clear old markers
+    hospMarkers.forEach(m=> map.removeLayer(m)); hospMarkers = [];
+    // render updated list and markers
+    renderHospitalsList();
+    // pick nearest relative to user if available
+    chooseNearestHospitalAndRoute();
+  } catch(e) {
+    console.error(e);
+    listEl.innerHTML = '<div class="small muted">Search failed</div>';
+  }
+}
+
+/* ==============================
+   Center helpers & UI controls
+   ============================== */
+function centerOn(latlng, zoom){
+  map.setView(latlng, zoom || map.getZoom(), { animate:true });
+}
+function centerToAmb(){ if(ambMarker) centerOn(ambMarker.getLatLng(), 15); }
+function centerToUser(){ const u = load('pr_user', null); if(u) centerOn([u.lat,u.lng], 15); else alert('User location not known') }
+
+/* ==============================
+   Voice / SpeechSynthesis
+   ============================== */
+document.getElementById('voiceBtn').addEventListener('click', ()=>{
+  voiceEnabled = !voiceEnabled;
+  document.getElementById('voiceBtn').innerText = voiceEnabled ? '🔊 Voice: ON' : '🔈 Voice';
+  if(voiceEnabled){
+    // speak initial summary
+    updateRouteAndUI();
+  } else {
+    window.speechSynthesis.cancel();
+  }
+});
+
+function speakText(text){
+  if(!('speechSynthesis' in window)) return;
+  // cancel previous short utterances to avoid queueing
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US';
+  u.rate = 1;
+  window.speechSynthesis.speak(u);
+}
+
+/* ==============================
+   SOS button behaviour
+   ============================== */
+document.getElementById('sosBtn').addEventListener('click', ()=>{
+  // Visual pulse on ambulance + speak + copy message
+  if(ambMarker){
+    const original = ambMarker.getElement();
+    if(original){
+      original.classList.add('pulse');
+      setTimeout(()=> original.classList.remove('pulse'), 5000);
+    }
+  }
+  const message = `SOS! I need immediate medical assistance. My approximate location: ${ (() => { const u = load('pr_user', null); return u ? `${u.lat.toFixed(5)}, ${u.lng.toFixed(5)}` : 'unknown' })() }`;
+  // copy to clipboard
+  navigator.clipboard?.writeText(message).catch(()=>{});
+  alert('SOS triggered — message copied to clipboard. Dial local emergency services immediately.');
+  if(voiceEnabled) speakText('SOS triggered. Emergency message copied to clipboard.');
+});
+
+/* ==============================
+   Utility: keep saved data consistent on unload
+   ============================== */
+window.addEventListener('beforeunload', ()=>{
+  // persist hospitals & ambulances positions
+  // update ambulances coords from ambMarker
+  if(ambMarker){
+    const latlng = ambMarker.getLatLng();
+    ambulances[0].lat = latlng.lat; ambulances[0].lng = latlng.lng;
+    save('pr_ambulances', ambulances);
+  }
+  save('pr_hospitals', hospitals);
+});
+
+/* ==============================
+   Helpers: center map if needed on first route draw
+   ============================== */
+function updateUI(){
+  renderHospitalsList();
+  chooseNearestHospitalAndRoute();
+  // update UI repeatedly (ETA update cadence)
+  setInterval(()=> updateRouteAndUI(), 5000);
+}
+
+/* ==============================
+   Allow focusing hospital markers on page load
+   ============================== */
+function focusHospitalByIndex(i){
+  if(hospitals[i] && hospitals[i].marker){
+    hospitals[i].marker.openPopup();
+    centerOn([hospitals[i].lat, hospitals[i].lng], 15);
+  }
+}
+
+/* ==============================
+   Make sure map invalidates size on window resize (fix alignment)
+   ============================== */
+window.addEventListener('resize', ()=> { try { map.invalidateSize(); } catch(e){} });
+
+/* ==============================
+   Initial draw things after short delay (ensures map container ready)
+   ============================== */
+setTimeout(()=> {
+  // If not already placed, create hospital markers array items
+  hospitals.forEach(h => {
+    if(!h.marker){
+      h.marker = L.marker([h.lat, h.lng]).addTo(map).bindPopup(`<b>${h.name}</b><div class="small muted">${h.address}</div>`);
+    }
+  });
+  // initial route draw attempt
+  chooseNearestHospitalAndRoute();
+}, 400);
+
+/* ==============================
+   Center fallback helpers
+   ============================== */
+function ensureMapCentered(){
+  try { map.invalidateSize(); } catch(e) {}
+}
+ensureMapCentered();
+
+</script>
+</body>
+</html>

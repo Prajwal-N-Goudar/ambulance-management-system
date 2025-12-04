@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pushpak Rescue — For beetterment of tomorrow</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+  :root{
+    --bg:#05071a; --card:#07102a; --muted:#9aa7c7;
+    --neon-cyan:#00f0ff; --neon-purple:#8b5cf6;
+    --glass: rgba(255,255,255,0.03); --radius:14px;
+  }
+  *{box-sizing:border-box;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; color:#e6f7ff}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#020417 0%, #07102a 70%);padding:18px}
+  .content{max-width:1200px;margin:18px auto;width:95%}
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 8px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+  .brand{display:flex;gap:12px;align-items:center;cursor:pointer}
+  .brand h1{margin:0;font-size:18px;color:var(--neon-cyan)}
+  .nav{display:flex;gap:8px;align-items:center}
+  .btn{padding:8px 14px;border-radius:10px;border:0;cursor:pointer;font-weight:600;background:linear-gradient(90deg,#071a3d, rgba(255,255,255,0.02));color:var(--neon-cyan);border:1px solid rgba(0,240,255,0.06)}
+  .ghost{background:transparent;color:var(--neon-cyan);border:1px solid rgba(255,255,255,0.04)}
+  .small{font-size:13px;color:var(--muted)}
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:var(--radius); padding:18px; box-shadow:0 15px 40px rgba(3,6,20,0.6); border:1px solid rgba(255,255,255,0.02)}
+  .view{display:none}
+  .view.active{display:block}
+  .two-col{display:grid;grid-template-columns:1fr 420px;gap:18px;align-items:start}
+  input,select,textarea{background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03);padding:10px;border-radius:10px;color:#dfefff;width:100%}
+  #map{width: 60%;height:500px;border-radius:12px;position: relative; z-index: 1; }
+  .map-container{
+    width: 100;
+    height: auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .chat-box{height:220px;overflow:auto;padding:12px;border-radius:10px;background:rgba(255,255,255,0.01);border:1px solid rgba(255,255,255,0.02)}
+  .chat-message{padding:10px;border-radius:10px;margin-bottom:10px;max-width:78%}
+  .chat-message.bot{background:linear-gradient(90deg, rgba(0,240,255,0.06), rgba(139,92,246,0.05));color:#dffcff}
+  .chat-message.user{background:linear-gradient(90deg, rgba(139,92,246,0.06), rgba(0,240,255,0.02));margin-left:auto}
+  .hospital-list{max-height:260px;overflow:auto;margin-top:8px;border-radius:10px;padding:6px;background:rgba(255,255,255,0.01)}
+  .hospital-item{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.02);margin-bottom:8px;cursor:pointer}
+  footer{margin-top:24px;text-align:center;color:var(--muted)}
+  @media(max-width:1000px){ .two-col{grid-template-columns:1fr} #map{height:260px} }
+  /* dark mode alternative (light) */
+  .light body.light :root { /* placeholder if we add a dedicated light theme later */ }
+  /* admin panel small table */
+  .table{width:100%;border-collapse:collapse}
+  .table th,.table td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:left}
+  .muted{color:var(--muted);font-size:13px}
+  .top-controls{display:flex;gap:10px;align-items:center}
+  .toggle{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,0.02);padding:6px;border-radius:8px}
+
+</style>
+</head>
+<body>
+  <div class="content">
+    <div class="topbar" role="banner">
+      <div class="brand" onclick="navigate('landing')">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M3 11h13v7H3z" fill="#00f0ff"/>
+          <path d="M20 7h-8l-2 4h10z" fill="#8b5cf6"/>
+        </svg>
+        <div>
+          <h1>Pushpak Rescue</h1>
+          <div class="muted small">For betterment of tomorrow</div>
+        </div>
+      </div>
+
+      <div class="nav">
+        <div id="userState" class="small">Not signed in</div>
+        <div class="top-controls">
+          <div class="toggle small">
+            <label for="themeToggle" class="small muted">Theme</label>
+            <select id="themeToggle" onchange="setTheme(this.value)">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+          <button class="btn ghost" onclick="navigate('landing')">Home</button>
+          <button class="btn ghost" onclick="navigate('services')">Services</button>
+          <button class="btn ghost" onclick="navigate('booking')">Book</button>
+          <button class="btn ghost" onclick="navigate('map')">Map</button>
+          <button class="btn ghost" onclick="navigate('history')">History</button>
+          <button class="btn" id="mainAct" onclick="navigate('auth')">Get Started</button>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <!-- Landing -->
+      <section id="landing" class="view card active">
+        <div style="display:grid;grid-template-columns:1fr 420px;gap:20px;align-items:center">
+          <div>
+            <h2 style="margin:0 0 8px 0">Fast. Connected. Neon — Ambulance dispatch demo</h2>
+            <p class="muted">Pushpak Rescue — demo UI with GPS, booking, AI assistant and searchable hospitals.</p>
+            <div style="margin-top:14px">
+              <button class="btn" onclick="navigate('auth')">Get Started</button>
+              <button class="btn ghost" onclick="navigate('services')">Explore Services</button>
+            </div>
+            <div class="muted small" style="margin-top:12px"></div>
+          </div>
+          <div style="border-radius:12px;overflow:hidden">
+            <img src="https://images.unsplash.com/photo-1505751172876-fa1923c5c528?q=80&w=1470&auto=format&fit=crop&s=0a3b8c01289c6e8b4f7be6e7f7b35a28" alt="Ambulance" style="width:100%;height:240px;object-fit:cover;border-radius:10px">
+          </div>
+        </div>
+      </section>
+
+      <!-- Auth -->
+      <section id="auth" class="view card hide">
+        <h2>Account — Register & Login</h2>
+        <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:18px">
+          <div>
+            <h3>Login</h3>
+            <div class="muted small">Enter username (email) and password to sign in.</div>
+            <div style="margin-top:10px">
+              <label class="small muted">Role</label>
+              <select id="loginRole"><option value="user">User</option><option value="admin">Admin</option></select>
+              <label class="small muted">Username</label>
+              <input id="loginUser" type="text" placeholder="username or email">
+              <label class="small muted">Password</label>
+              <input id="loginPass" type="password" placeholder="password">
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button class="btn" onclick="login()">Login</button>
+                <button class="btn ghost" onclick="clearAuth()">Clear</button>
+              </div>
+              <div id="loginMsg" class="muted small" style="margin-top:8px"></div>
+            </div>
+          </div>
+
+          <div>
+            <h3>Register</h3>
+            <div class="muted small">Create a demo account. Admin accounts can manage ambulances.</div>
+            <label class="small muted">Role</label>
+            <select id="regRole"><option value="user">User</option><option value="admin">Admin</option></select>
+            <label class="small muted">Full name</label>
+            <input id="regName" type="text" placeholder="Full name">
+            <label class="small muted">Username (email)</label>
+            <input id="regUser" type="text" placeholder="email or username">
+            <label class="small muted">Password</label>
+            <input id="regPass" type="password" placeholder="create password">
+            <label class="small muted">Confirm password</label>
+            <input id="regPass2" type="password" placeholder="confirm password">
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button class="btn" onclick="registerUser()">Register</button>
+              <button class="btn ghost" onclick="createDemoUsers()">Create Demo Users</button>
+            </div>
+            <div id="regMsg" class="muted small" style="margin-top:8px"></div>
+          </div>
+        </div>
+        <div class="muted small" style="margin-top:12px">Passwords are hashed client-side for demo only. Production: server-side auth (bcrypt/argon2) + TLS.</div>
+      </section>
+
+      <!-- Services -->
+      <section id="services" class="view card hide">
+        <h2>Services</h2>
+        <p class="muted" style="margin-top:6px">Choose a service to book — clicking a service opens the booking page pre-filled.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px">
+          <div class="card">
+            <h4 style="margin:4px 0;color:var(--neon-cyan)">Emergency Ambulance</h4>
+            <div class="muted">Immediate priority response for life-threatening emergencies.</div>
+            <div style="margin-top:10px"><button class="btn" onclick="startBooking('Emergency Ambulance')">Book Emergency</button></div>
+          </div>
+          <div class="card">
+            <h4 style="margin:4px 0;color:var(--neon-cyan)">ICU Ambulance</h4>
+            <div class="muted">Advanced life support equipment onboard.</div>
+            <div style="margin-top:10px"><button class="btn" onclick="startBooking('ICU Ambulance')">Book ICU</button></div>
+          </div>
+          <div class="card">
+            <h4 style="margin:4px 0;color:var(--neon-cyan)">Non-Emergency Transport</h4>
+            <div class="muted">Planned patient transfer or outpatient transport.</div>
+            <div style="margin-top:10px"><button class="btn" onclick="startBooking('Non-Emergency Transport')">Book Transport</button></div>
+          </div>
+          <div class="card">
+            <h4 style="margin:4px 0;color:var(--neon-cyan)">Wheelchair Ambulance</h4>
+            <div class="muted">Assistive transport for wheelchair patients.</div>
+            <div style="margin-top:10px"><button class="btn" onclick="startBooking('Wheelchair Ambulance')">Book Wheelchair</button></div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn ghost" onclick="navigate('map')">Open Map</button>
+          <button class="btn ghost" onclick="navigate('map'); setTimeout(()=>searchGeocodeWithQuery('hospital near me'), 300)">Nearest Hospitals</button>
+          <button class="btn ghost" onclick="navigate('history')">History</button>
+          <button class="btn ghost" onclick="navigate('admin')">Admin Panel</button>
+        </div>
+      </section>
+
+      <!-- Booking -->
+      <section id="booking" class="view card hide">
+        <h2>Book Ambulance</h2>
+        <div style="display:grid;grid-template-columns:1fr 360px;gap:16px;margin-top:12px">
+          <div>
+            <label class="small muted">Service</label>
+            <select id="bookService"></select>
+
+            <label class="small muted">Pickup address or place</label>
+            <input id="bookPickup" type="text" placeholder="Ex: 123 MG Road, City">
+
+            <label class="small muted">Destination (optional)</label>
+            <input id="bookDest" type="text" placeholder="Hospital or destination">
+
+            <label class="small muted">Contact number</label>
+            <input id="bookContact" type="text" placeholder="Phone number">
+
+            <label class="small muted">Notes for crew</label>
+            <textarea id="bookNote" rows="3" placeholder="Any medical notes"></textarea>
+
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="btn" onclick="placeBooking()">Place Booking</button>
+              <button class="btn ghost" onclick="clearBooking()">Clear</button>
+            </div>
+            <div id="bookingMsg" class="muted small" style="margin-top:10px"></div>
+          </div>
+
+          <div>
+            <div class="card">
+              <h4>Booking summary</h4>
+              <div class="muted" style="margin-top:6px">Estimated ETA and assigned ambulance (demo simulation)</div>
+              <div style="margin-top:12px">
+                <strong>Estimated time:</strong> <span id="eta">—</span><br>
+                <strong>Assigned ambulance:</strong> <span id="assignedAmb">—</span>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:12px">
+              <h4>Quick tips</h4>
+              <div class="muted">Provide clear address and a reachable phone number. For real emergencies call local emergency services first.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Map & AI + Hospital Search -->
+      <section id="map" class="view card hide">
+        <h2>Live Map • AI Assistant • Hospital Search</h2>
+        <div class="two-col" style="margin-top:12px">
+          <div>
+            <div id="mapContainer" style="border-radius:12px;padding:8px;background:linear-gradient(90deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));">
+              <div id="map" role="application" aria-label="Live map"></div>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <input id="geoQuery" type="text" placeholder="Search hospitals or address (eg. 'Apollo Hospital, Bangalore')" style="flex:1;padding:10px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.03);color:#dffcff">
+              <button class="btn" onclick="searchGeocode()">Search</button>
+              <button class="btn ghost" onclick="clearHospitals()">Clear</button>
+            </div>
+
+            <div class="hospital-list" id="hospitalList" aria-live="polite" style="margin-top:10px"></div>
+          </div>
+
+         <div class="card">
+  <h4>AI Assistant</h4>
+  <div class="chat-box" id="chatBox">
+    <div class="chat-message bot">Hello — ask me "nearest hospital", "track AMB001", or "how to stop bleeding".</div>
+  </div>
+
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <input id="chatInput" type="text" placeholder="Ask the assistant..." style="flex:1;padding:10px;border-radius:8px" onkeydown="if(event.key==='Enter') sendChat()">
+    <button class="btn" onclick="sendChat()">Send</button>
+  </div>
+</div>
+
+
+            <div class="card">
+              <h4>Active Booking</h4>
+              <div id="liveBookings" class="muted small" style="margin-top:8px;color:#a3f7ff">No active booking</div>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <button class="btn ghost" onclick="centerToBooking()">Center Booking</button>
+                <button class="btn" onclick="refreshMarkers()">Refresh Map</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section id="history" class="view card hide">
+        <h2>History & Usage</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <div class="muted small">All bookings are stored locally in your browser for demo purposes.</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn ghost" onclick="exportHistory()">Export CSV</button>
+            <button class="btn" onclick="clearHistory()">Clear History</button>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <table id="historyTable" class="table"><thead><tr><th>#</th><th>Service</th><th>Pickup</th><th>Dest</th><th>Contact</th><th>Ambulance</th><th>ETA</th><th>Time</th></tr></thead><tbody></tbody></table>
+        </div>
+      </section>
+
+      <!-- Admin -->
+      <section id="admin" class="view card hide">
+        <h2>Admin Panel</h2>
+        <div class="muted small">Manage ambulances (demo). You must be signed in as <strong>admin</strong> to change statuses.</div>
+        <div style="margin-top:12px">
+          <table class="table" id="adminTable"><thead><tr><th>ID</th><th>Driver</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table>
+        </div>
+        <div style="margin-top:12px">
+          <button class="btn ghost" onclick="resetAmbulances()">Reset Ambulance Positions</button>
+          <button class="btn" onclick="navigate('services')">Back</button>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="muted small">© 2025 Pushpak Rescue — Demo. Replace client-side auth/storage with server & TLS for production.</footer>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+  /* ============================
+     Storage helpers & defaults
+     ============================ */
+  function load(key, fallback){ try{ return JSON.parse(localStorage.getItem(key)) ?? fallback }catch(e){ return fallback } }
+  function save(key, value){ localStorage.setItem(key, JSON.stringify(value)) }
+
+  const defaultServices = ["Emergency Ambulance","ICU Ambulance","Non-Emergency Transport","Wheelchair Ambulance"];
+  const defaultAmbulances = [
+    {id:"AMB001", driver:"Ravi", status:"Available", lat:20.5937+Math.random()*2, lng:78.9629+Math.random()*2},
+    {id:"AMB002", driver:"Amit", status:"Busy", lat:20.3+Math.random()*2, lng:78.5+Math.random()*2},
+    {id:"AMB003", driver:"Sita", status:"Available", lat:21.0+Math.random()*2, lng:77.9+Math.random()*2},
+    {id:"AMB004", driver:"Leela", status:"Available", lat:19.8+Math.random()*2, lng:79.2+Math.random()*2}
+  ];
+
+  if(!load('pr_services')) save('pr_services', defaultServices);
+  if(!load('pr_ambulances')) save('pr_ambulances', defaultAmbulances);
+  if(!load('pr_history')) save('pr_history', []);
+  if(!load('pr_users')) save('pr_users', {}); // username -> {name,role,hash}
+
+  /* ============================
+     Theme
+     ============================ */
+  function setTheme(v){
+    if(v === 'light') document.documentElement.style.filter = 'invert(0.03) brightness(1.06)';
+    else document.documentElement.style.filter = '';
+  }
+
+  /* ============================
+     Navigation SPA
+     ============================ */
+  const views = ['landing','auth','services','booking','map','history','admin'];
+  function navigate(v){
+    views.forEach(id => {
+      const el = document.getElementById(id);
+      if(!el) return;
+      el.classList.toggle('active', id === v);
+      el.classList.toggle('hide', id !== v);
+    });
+    document.getElementById('mainAct').innerText = (v==='auth') ? 'Sign Up / Login' : 'Get Started';
+    if(v === 'booking') populateServicesSelect();
+    if(v === 'map') initMap();
+    if(v === 'history') renderHistory();
+    if(v === 'admin') renderAdmin();
+    // ensure map resizes after view change
+    setTimeout(()=>{ if(mapInit) map.invalidateSize(); }, 300);
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  navigate('landing'); // open landing by default
+
+  /* ============================
+     Auth - demo (SHA-256 hashing)
+     ============================ */
+  async function sha256Base64(str){
+    const enc = new TextEncoder().encode(str);
+    const digest = await crypto.subtle.digest('SHA-256', enc);
+    return btoa(String.fromCharCode(...new Uint8Array(digest)));
+  }
+
+  function loadUsers(){ return load('pr_users', {}) }
+  function saveUsers(u){ save('pr_users', u) }
+
+  async function registerUser(){
+    const role = document.getElementById('regRole').value;
+    const name = document.getElementById('regName').value.trim();
+    const username = (document.getElementById('regUser').value || '').trim().toLowerCase();
+    const pass = document.getElementById('regPass').value || '';
+    const pass2 = document.getElementById('regPass2').value || '';
+    const msg = document.getElementById('regMsg');
+    msg.innerText = '';
+    if(!name || !username || !pass){ msg.innerText = 'Please fill all fields.'; return; }
+    if(pass !== pass2){ msg.innerText = 'Passwords do not match.'; return; }
+    if(pass.length < 4){ msg.innerText = 'Use 4+ characters for demo.'; return; }
+    const users = loadUsers();
+    if(users[username]){ msg.innerText = 'User exists. Please login.'; return; }
+    const hash = await sha256Base64(pass + '::' + username);
+    users[username] = {name, role, hash, created: Date.now()};
+    saveUsers(users);
+    msg.innerText = 'Registered — please login.';
+    // clear
+    document.getElementById('regName').value='';
+    document.getElementById('regUser').value='';
+    document.getElementById('regPass').value='';
+    document.getElementById('regPass2').value='';
+  }
+
+  async function login(){
+    const role = document.getElementById('loginRole').value;
+    const username = (document.getElementById('loginUser').value || '').trim().toLowerCase();
+    const pass = document.getElementById('loginPass').value || '';
+    const msg = document.getElementById('loginMsg');
+    msg.innerText = '';
+    if(!username || !pass){ msg.innerText = 'Enter credentials.'; return; }
+    const users = loadUsers();
+    const u = users[username];
+    if(!u){ msg.innerText = 'User not found.'; return; }
+    if(u.role !== role){ msg.innerText = `Role mismatch: registered as ${u.role}`; return; }
+    const hash = await sha256Base64(pass + '::' + username);
+    if(hash !== u.hash){ msg.innerText = 'Invalid password.'; return; }
+    const session = {username, name: u.name, role: u.role, loggedAt: Date.now()};
+    save('pr_session', session);
+    updateUserState();
+    msg.innerText = 'Login successful — redirected to Map.';
+    setTimeout(()=> navigate('map'), 700);
+  }
+
+  function logout(){
+    localStorage.removeItem('pr_session');
+    updateUserState();
+    navigate('landing');
+  }
+
+  function updateUserState(){
+    const s = load('pr_session', null);
+    const el = document.getElementById('userState');
+    if(s) el.innerHTML = `<strong>${s.name}</strong> • <span class="small">${s.role}</span> <button class="btn ghost" onclick="logout()">Logout</button>`;
+    else el.innerText = 'Not signed in';
+  }
+  updateUserState();
+
+  function clearAuth(){
+    ['loginUser','loginPass','regName','regUser','regPass','regPass2','loginMsg','regMsg'].forEach(id=>{
+      const e = document.getElementById(id); if(!e) return; if(e.tagName==='INPUT' || e.tagName==='TEXTAREA' || e.tagName==='SELECT') e.value=''; else e.innerText='';
+    });
+  }
+
+  async function createDemoUsers(){
+    document.getElementById('regRole').value='admin'; document.getElementById('regName').value='Admin Demo'; document.getElementById('regUser').value='admin@demo'; document.getElementById('regPass').value='admin123'; document.getElementById('regPass2').value='admin123';
+    await registerUser();
+    document.getElementById('regRole').value='user'; document.getElementById('regName').value='User Demo'; document.getElementById('regUser').value='user@demo'; document.getElementById('regPass').value='user123'; document.getElementById('regPass2').value='user123';
+    await registerUser();
+    document.getElementById('regMsg').innerText = 'Demo users created: admin@demo / user@demo (admin123/user123)';
+  }
+
+  /* ============================
+     Services & booking logic
+     ============================ */
+  function populateServicesSelect(){
+    const services = load('pr_services', defaultServices);
+    const sEl = document.getElementById('bookService');
+    if(!sEl) return;
+    sEl.innerHTML = '';
+    services.forEach(s=> {
+      const opt = document.createElement('option'); opt.textContent = s; sEl.appendChild(opt);
+    });
+  }
+  populateServicesSelect();
+
+  function startBooking(service){
+    navigate('booking');
+    setTimeout(()=>{ document.getElementById('bookService').value = service; }, 120);
+  }
+
+  function clearBooking(){
+    ['bookPickup','bookDest','bookContact','bookNote'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+    document.getElementById('bookingMsg').innerText = '';
+    document.getElementById('eta').innerText='—'; document.getElementById('assignedAmb').innerText='—';
+  }
+
+  function placeBooking(){
+    const sess = load('pr_session', null);
+    if(!sess){ alert('Please login to place booking.'); navigate('auth'); return; }
+    const service = document.getElementById('bookService').value;
+    const pickup = document.getElementById('bookPickup').value.trim();
+    const dest = document.getElementById('bookDest').value.trim();
+    const contact = document.getElementById('bookContact').value.trim();
+    const note = document.getElementById('bookNote').value.trim();
+    if(!pickup || !contact){ document.getElementById('bookingMsg').innerText = 'Enter pickup and contact.'; return; }
+
+    const ambulances = load('pr_ambulances', defaultAmbulances);
+    const assigned = ambulances.find(a=> a.status === 'Available') || ambulances[0];
+    assigned.status = 'On Duty';
+    save('pr_ambulances', ambulances);
+
+    const eta = Math.floor(3 + Math.random()*12);
+    const booking = {
+      id: 'BK' + Math.floor(Math.random()*900000+100000),
+      user: sess.username, name: sess.name, role: sess.role,
+      service, pickup, dest, contact, note,
+      ambulanceId: assigned.id, etaMinutes: eta, time: Date.now()
+    };
+    const history = load('pr_history', []);
+    history.unshift(booking);
+    save('pr_history', history);
+    save('pr_active', booking);
+    document.getElementById('bookingMsg').innerText = `Booked ${booking.id} • Assigned ${assigned.id}`;
+    document.getElementById('eta').innerText = eta + ' min';
+    document.getElementById('assignedAmb').innerText = assigned.id;
+    updateLiveBookings();
+    initMap();
+    navigate('map');
+  }
+
+  /* ============================
+     History
+     ============================ */
+  function renderHistory(){
+    const history = load('pr_history', []);
+    const tbody = document.querySelector('#historyTable tbody');
+    tbody.innerHTML = '';
+    history.forEach((h,i)=> {
+      const time = new Date(h.time).toLocaleString();
+      tbody.insertAdjacentHTML('beforeend', `<tr>
+        <td>${i+1}</td>
+        <td>${escapeHtml(h.service)}</td>
+        <td>${escapeHtml(h.pickup)}</td>
+        <td>${escapeHtml(h.dest||'-')}</td>
+        <td>${escapeHtml(h.contact)}</td>
+        <td>${escapeHtml(h.ambulanceId)}</td>
+        <td>${h.etaMinutes} min</td>
+        <td>${time}</td>
+      </tr>`);
+    });
+  }
+
+  function clearHistory(){
+    if(!confirm('Clear all booking history stored locally?')) return;
+    save('pr_history', []);
+    renderHistory();
+    alert('History cleared.');
+  }
+
+  function exportHistory(){
+    const history = load('pr_history', []);
+    if(!history.length){ alert('No history'); return; }
+    const rows = [['ID','Service','Pickup','Destination','Contact','Ambulance','ETA','Time']];
+    history.forEach(h => rows.push([h.id,h.service,h.pickup,h.dest||'',''+h.contact,h.ambulanceId,h.etaMinutes,new Date(h.time).toISOString()]));
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download='pushpak_history.csv'; a.click(); URL.revokeObjectURL(url);
+  }
+
+  /* ============================
+     Map & simulation
+     ============================ */
+  let map, markers = {}, bookingMarker = null, mapInit = false, movementInterval = null;
+
+  function initMap(){
+    if(!mapInit){
+      map = L.map('map', {preferCanvas:true}).setView([20.5937,78.9629],5);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'© OpenStreetMap contributors' }).addTo(map);
+      mapInit = true;
+    }
+    refreshMarkers();
+    updateLiveBookings();
+    // ensure proper sizing (if container was hidden)
+    setTimeout(()=>{
+      map.invalidateSize();
+    },300);
+  }
+
+  function refreshMarkers(){
+    // clear previous markers
+    Object.values(markers).forEach(m => map.removeLayer(m));
+    markers = {};
+    const ambulances = load('pr_ambulances', defaultAmbulances);
+    ambulances.forEach((a, idx) => {
+      // ensure lat/lng exist
+      if(!a.lat || !a.lng){ a.lat = 20 + Math.random()*10; a.lng = 75 + Math.random()*10; }
+      const icon = L.divIcon({className:'ambulance-icon', html:`<div style="background:linear-gradient(90deg,#00f0ff,#8b5cf6);padding:6px;border-radius:8px;color:#001; font-weight:700">${a.id}</div>`, iconSize:[60,24], iconAnchor:[30,12]});
+      const m = L.marker([a.lat,a.lng], {icon}).addTo(map).bindPopup(`<b>${a.id}</b><br>Driver: ${a.driver}<br>Status:${a.status}`);
+      markers[a.id] = m;
+    });
+    save('pr_ambulances', ambulances);
+    // booking pin
+    const active = load('pr_active', null);
+    if(active){
+      if(bookingMarker) map.removeLayer(bookingMarker);
+      const some = Object.values(markers)[0];
+      let latlng = some ? some.getLatLng() : L.latLng(20.5937,78.9629);
+      bookingMarker = L.marker([latlng.lat + (Math.random()-0.5)*0.6, latlng.lng + (Math.random()-0.5)*0.6], {icon: L.icon({iconUrl:'https://cdn-icons-png.flaticon.com/512/68/68588.png', iconSize:[34,34]})}).addTo(map);
+      bookingMarker.bindPopup(`<b>Booking: ${active.id}</b><br>Service: ${active.service}`);
+    }
+    simulateMovement();
+  }
+
+  function simulateMovement(){
+    if(movementInterval) clearInterval(movementInterval);
+    movementInterval = setInterval(()=> {
+      const ambulances = load('pr_ambulances', defaultAmbulances);
+      ambulances.forEach(a => {
+        // small random walk if not Busy
+        if(a.status !== 'Busy'){
+          a.lat += (Math.random()-0.5)*0.04;
+          a.lng += (Math.random()-0.5)*0.04;
+        } else {
+          // Busy ambulances move less
+          a.lat += (Math.random()-0.5)*0.02;
+          a.lng += (Math.random()-0.5)*0.02;
+        }
+        // update marker
+        const m = markers[a.id];
+        if(m) m.setLatLng([a.lat, a.lng]);
+      });
+      save('pr_ambulances', ambulances);
+    }, 2500);
+  }
+
+  function refreshMarkersNow(){ if(mapInit) refreshMarkers(); else initMap(); }
+  function refreshMarkers(){ refreshMarkersNow(); }
+
+  function updateLiveBookings(){
+    const active = load('pr_active', null);
+    const el = document.getElementById('liveBookings');
+    if(!el) return;
+    if(!active) { el.innerText = 'No active booking.'; return; }
+    el.innerText = `Booking ${active.id} • ${active.service} • Pickup: ${active.pickup} • Ambulance: ${active.ambulanceId} • ETA: ${active.etaMinutes} min`;
+  }
+
+  function centerToBooking(){
+    const active = load('pr_active', null);
+    if(!active){ alert('No active booking'); return; }
+    if(bookingMarker) map.panTo(bookingMarker.getLatLng(), {animate:true});
+  }
+
+  function resetAmbulances(){
+    save('pr_ambulances', defaultAmbulances);
+    refreshMarkers();
+    alert('Ambulances reset to demo positions.');
+  }
+
+  /* ============================
+     Hospital geocoding & list
+     ============================ */
+  let hospitalMarkers = [];
+
+  async function searchGeocode(){
+    const q = document.getElementById('geoQuery').value.trim();
+    if(!q){ alert('Enter a query like "hospital near me" or a hospital name'); return; }
+    const listEl = document.getElementById('hospitalList');
+    listEl.innerHTML = `<div class="small muted">Searching...</div>`;
+    try{
+      const url = 'https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&q=' + encodeURIComponent(q);
+      const res = await fetch(url, {headers: {'Accept':'application/json'}});
+      const data = await res.json();
+      if(!data || data.length === 0){ listEl.innerHTML = '<div class="small muted">No results.</div>'; return; }
+      listEl.innerHTML = '';
+      hospitalMarkers.forEach(h=> map.removeLayer(h));
+      hospitalMarkers = [];
+      data.forEach((item)=> {
+        const name = item.display_name;
+        const lat = parseFloat(item.lat), lon = parseFloat(item.lon);
+        const div = document.createElement('div'); div.className='hospital-item';
+        div.innerHTML = `<strong style="color:var(--neon-cyan)">${escapeHtml(name.split(',')[0])}</strong><div class="muted small">${escapeHtml(name)}</div>`;
+        div.addEventListener('click', ()=> {
+          const mark = L.marker([lat,lon]).addTo(map).bindPopup(`<b>${escapeHtml(name.split(',')[0])}</b><br>${escapeHtml(item.type || '')}`);
+          hospitalMarkers.push(mark);
+          map.setView([lat,lon], 14, {animate:true});
+        });
+        listEl.appendChild(div);
+      });
+    }catch(e){
+      listEl.innerHTML = '<div class="small muted">Search failed.</div>';
+      console.error(e);
+    }
+  }
+
+  function clearHospitals(){
+    document.getElementById('hospitalList').innerHTML = '';
+    hospitalMarkers.forEach(h => map.removeLayer(h));
+    hospitalMarkers = [];
+  }
+
+  /* ============================
+     Small AI chat (rule-based)
+     ============================ */
+  function addChat(msg, sender='bot'){
+    const cb = document.getElementById('chatBox');
+    const div = document.createElement('div');
+    div.className = 'chat-message ' + (sender==='bot' ? 'bot' : 'user');
+    const ts = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    div.innerHTML = `<div>${escapeHtml(msg)}</div><div class="muted small" style="text-align:right;margin-top:8px">${ts}</div>`;
+    cb.appendChild(div);
+    cb.scrollTop = cb.scrollHeight;
+  }
+
+  function sendChat(){
+    const input = document.getElementById('chatInput'); if(!input) return;
+    const text = input.value.trim(); if(!text) return;
+    addChat(text, 'user'); input.value='';
+    addChat('Typing...', 'bot');
+    setTimeout(()=> {
+      const cb = document.getElementById('chatBox'); const bots = cb.querySelectorAll('.chat-message.bot'); if(bots.length) bots[bots.length-1].remove();
+      const reply = generateReply(text);
+      addChat(reply, 'bot');
+    }, 700);
+  }
+
+  function generateReply(text){
+    const t = text.toLowerCase();
+    if(t.includes('emergency') || t.includes('help')) return 'If immediate danger, call local emergency services first. I can show nearest hospitals or help you book an ambulance.';
+    if(t.includes('nearest hospital') || (t.includes('nearest') && t.includes('hospital'))) {
+      const active = load('pr_active', null);
+      const q = active ? active.pickup : 'hospital near me';
+      searchGeocodeWithQuery(q);
+      return `Searching for hospitals near "${q}". Results will appear in the hospital list to the left.`;
+    }
+    if(t.includes('track') || t.includes('ambulance')){
+      const m = t.match(/amb\d{3}/i);
+      if(m){
+        const id = m[0].toUpperCase();
+        const amb = load('pr_ambulances', defaultAmbulances).find(a=>a.id===id);
+        if(amb) return `Status for ${id}: ${amb.status}. Open Map to view location.`;
+        return `No ambulance found with ID ${id}.`;
+      }
+      return 'Ambulances are shown on the Map. Click markers to view driver & status.';
+    }
+    if(t.includes('book') || t.includes('booking')) return 'To book, go to Book page, fill pickup, contact, and confirm. I can pre-fill service if you choose from Services.';
+    if(t.includes('history')) return 'Open History to view previous bookings and export CSV.';
+    if(t.includes('hello')||t.includes('hi')) return 'Hello! I can help with bookings, mapping, and hospital search. Try "nearest hospital" or "track AMB001".';
+    return 'I can help with bookings, finding hospitals (try "nearest hospital"), and tracking ambulances (try "track AMB001").';
+  }
+
+  function searchGeocodeWithQuery(q){ document.getElementById('geoQuery').value = q; searchGeocode(); }
+
+  /* ============================
+     Utilities
+     ============================ */
+  function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+  document.addEventListener('keydown', (e)=> {
+    const active = document.activeElement;
+    if(e.key === 'Enter' && active && active.id === 'chatInput') sendChat();
+  });
+
+  // init
+  (function init(){
+    updateUserState();
+    populateServicesSelect();
+    // If session exists and active booking, go to map
+    const s = load('pr_session', null);
+    if(s && load('pr_active', null)) { navigate('map'); }
+  })();
+
+  /* ============================
+     Admin functions
+     ============================ */
+  function renderAdmin(){
+    const usersession = load('pr_session', null);
+    const tbody = document.querySelector('#adminTable tbody'); tbody.innerHTML = '';
+    const ambulances = load('pr_ambulances', defaultAmbulances);
+    ambulances.forEach(a => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${a.id}</td><td>${a.driver}</td><td>${a.status}</td><td></td>`;
+      const td = tr.querySelector('td:last-child');
+      const select = document.createElement('select');
+      ['Available','Busy','On Duty','Maintenance'].forEach(st => { const o = document.createElement('option'); o.value=st; o.text=st; if(st===a.status) o.selected=true; select.appendChild(o); });
+      select.onchange = (e)=> {
+        if(!usersession || usersession.role !== 'admin'){ alert('Only admin may change status.'); select.value = a.status; return; }
+        a.status = select.value;
+        save('pr_ambulances', ambulances);
+        refreshMarkers();
+      };
+      const btn = document.createElement('button'); btn.className='btn ghost'; btn.textContent='Ping'; btn.onclick = ()=> { alert(`Pinged ${a.id} — driver: ${a.driver}`); };
+      td.appendChild(select); td.appendChild(btn);
+      tbody.appendChild(tr);
+    });
+  }
+
+  /* helper: render history on load */
+  function renderHistoryOnLoad(){ renderHistory(); }
+  renderHistoryOnLoad();
+
+  </script>
+</body>
+</html>
